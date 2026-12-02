@@ -9,7 +9,6 @@ public final class KeychainGitHubCredentialsStore: GitHubCredentialsStore {
         static let repositoryName = "github.credentials.repositoryName"
         static let ownerName = "github.credentials.ownerName"
         static let appId = "github.credentials.appId"
-        static let privateKey = "github.credentials.privateKey"
     }
 
     private enum KeyTag {
@@ -46,10 +45,7 @@ public final class KeychainGitHubCredentialsStore: GitHubCredentialsStore {
     }
     public var privateKey: Data? {
         access(keyPath: \.privateKey)
-        return keychain.password(
-            forAccount: PasswordAccount.privateKey,
-            belongingToService: serviceName
-        )
+        return keychain.key(withTag: KeyTag.privateKey)?.data
     }
 
     private let keychain: Keychain
