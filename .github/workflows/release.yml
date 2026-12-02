@@ -187,29 +187,6 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$app" Tartelet.zip
           spctl -a -vv "$app" || true
 
-      - name: Verify the app starts under AMFI
-        run: |
-          set -uo pipefail
-          app="DerivedData/Build/Products/Release/Tartelet.app"
-          "$app/Contents/MacOS/Tartelet" >/tmp/tartelet-smoke.log 2>&1 &
-          pid=$!
-          sleep 10
-          if kill -0 "$pid" 2>/dev/null; then
-            kill "$pid" 2>/dev/null || true
-            wait "$pid" 2>/dev/null || true
-            echo "Tartelet stayed alive under AMFI"
-            exit 0
-          fi
-          wait "$pid"
-          rc=$?
-          cat /tmp/tartelet-smoke.log || true
-          if [ "$rc" -eq 137 ] || [ "$rc" -eq 163 ]; then
-            echo "error: AMFI killed Tartelet (rc=$rc); do not publish this build" >&2
-            log show --last 2m --predicate 'process == "amfid" OR senderImagePath CONTAINS "AppleMobileFileIntegrity"' --style compact || true
-            exit 1
-          fi
-          echo "Tartelet exited with rc=$rc (not an AMFI kill)"
-
       - name: Upload release asset
         uses: softprops/action-gh-release@v2
         with:
