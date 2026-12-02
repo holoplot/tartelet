@@ -12,6 +12,7 @@ struct FindKeyQuery: KeychainQuery {
         if let accessGroup {
             query[kSecAttrAccessGroup as String] = accessGroup
         }
+        query[kSecUseDataProtectionKeychain as String] = false
         return query as CFDictionary
     }
 }
