@@ -28,12 +28,17 @@ to the auto-login user's home (Terminal.app did this implicitly).
 ## Signing and keychain
 
 Holoplot releases are **Developer ID signed and notarized** (`com.holoplot.Tartelet`).
-Keychain credentials use the app's access group (same pattern as upstream Shape
-builds, with Holoplot's team ID).
+
+The app declares **no `keychain-access-groups` entitlement**. That entitlement is
+restricted: it needs an embedded provisioning profile, which Developer ID builds
+do not have. Without the profile AMFI kills the app at launch with
+"No matching profile found" (error -413) and macOS shows "The application
+Tartelet could not be opened". Credentials go to the default login keychain
+item of the app instead.
 
 Re-enter GitHub App PEM and VM SSH credentials after upgrading from ad-hoc
-releases or upstream Shape builds — each signing identity uses a separate
-keychain access group.
+releases, upstream Shape builds, or releases that used an access group — each
+signing identity and access group keeps separate keychain items.
 
 ### Release CI secrets
 

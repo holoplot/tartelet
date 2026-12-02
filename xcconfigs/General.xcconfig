@@ -10,4 +10,3 @@ MACOSX_DEPLOYMENT_TARGET = 14.0
 ENABLE_HARDENED_RUNTIME = YES
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.developer-tools
 INFOPLIST_KEY_NSLocalNetworkUsageDescription = Used to connect to macOS VMs over the local network
-INFOPLIST_KEY_KeychainAccessGroup = $(DEVELOPMENT_TEAM).com.holoplot.Tartelet

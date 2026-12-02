@@ -133,8 +133,17 @@ jobs:
             echo "error: signed bundle carries an unexpanded entitlement placeholder" >&2
             exit 1
           fi
-          if ! printf '%s' "$embedded_entitlements" | grep -q "${team_id}.com.holoplot.Tartelet"; then
-            echo "error: keychain access group does not carry team prefix ${team_id}" >&2
+          # Restricted entitlements require an embedded provisioning profile.
+          # Developer ID builds have none, so AMFI kills the app at launch
+          # ("No matching profile found", error -413).
+          for restricted in keychain-access-groups com.apple.application-identifier application-identifier; do
+            if printf '%s' "$embedded_entitlements" | grep -q "$restricted"; then
+              echo "error: signed bundle declares restricted entitlement $restricted without a provisioning profile" >&2
+              exit 1
+            fi
+          done
+          if [ -e "$app/Contents/embedded.provisionprofile" ]; then
+            echo "error: unexpected provisioning profile in Developer ID bundle" >&2
             exit 1
           fi
 
@@ -186,6 +195,29 @@ jobs:
           xcrun stapler staple "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" Tartelet.zip
           spctl -a -vv "$app" || true
+
+      - name: Verify the app starts under AMFI
+        run: |
+          set -uo pipefail
+          app="DerivedData/Build/Products/Release/Tartelet.app"
+          "$app/Contents/MacOS/Tartelet" >/tmp/tartelet-smoke.log 2>&1 &
+          pid=$!
+          sleep 10
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            echo "Tartelet stayed alive under AMFI"
+            exit 0
+          fi
+          wait "$pid"
+          rc=$?
+          cat /tmp/tartelet-smoke.log || true
+          if [ "$rc" -eq 137 ] || [ "$rc" -eq 163 ]; then
+            echo "error: AMFI killed Tartelet (rc=$rc); do not publish this build" >&2
+            log show --last 2m --predicate 'process == "amfid"' --style compact || true
+            exit 1
+          fi
+          echo "Tartelet exited with rc=$rc (not an AMFI kill)"
 
       - name: Upload release asset
         uses: softprops/action-gh-release@v2
