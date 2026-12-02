@@ -98,11 +98,45 @@ jobs:
           app="DerivedData/Build/Products/Release/Tartelet.app"
           test -d "$app"
           xattr -cr "$app"
-          codesign --force --deep --options runtime \
-            --entitlements "Tartelet/Supporting files/Tartelet.entitlements" \
+
+          # CODE_SIGNING_ALLOWED=NO skips Xcode entitlement expansion, so
+          # $(AppIdentifierPrefix) must be replaced before codesign runs.
+          entitlements="$RUNNER_TEMP/Tartelet.processed.entitlements"
+          sed -e "s/\$(AppIdentifierPrefix)/${team_id}./g" \
+              -e "s/\$(TeamIdentifierPrefix)/${team_id}./g" \
+              -e "s/\$(DEVELOPMENT_TEAM)/${team_id}/g" \
+              "Tartelet/Supporting files/Tartelet.entitlements" > "$entitlements"
+          if grep -q '\$(' "$entitlements"; then
+            echo "error: unexpanded placeholder left in entitlements" >&2
+            cat "$entitlements" >&2
+            exit 1
+          fi
+          plutil -lint "$entitlements"
+          cat "$entitlements"
+
+          find "$app/Contents" \( -name '*.dylib' -o -name '*.framework' \) -print0 \
+            | while IFS= read -r -d '' nested; do
+                codesign --force --options runtime --timestamp \
+                  --sign "$sign_identity" "$nested"
+              done
+          codesign --force --options runtime --timestamp \
+            --entitlements "$entitlements" \
             --sign "$sign_identity" \
             "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
+
+          # Guard against shipping a bundle AMFI will reject.
+          embedded_entitlements="$(codesign -d --entitlements - --xml "$app" 2>/dev/null \
+            | plutil -convert xml1 -o - -)"
+          printf '%s\n' "$embedded_entitlements"
+          if printf '%s' "$embedded_entitlements" | grep -q '\$('; then
+            echo "error: signed bundle carries an unexpanded entitlement placeholder" >&2
+            exit 1
+          fi
+          if ! printf '%s' "$embedded_entitlements" | grep -q "${team_id}.com.holoplot.Tartelet"; then
+            echo "error: keychain access group does not carry team prefix ${team_id}" >&2
+            exit 1
+          fi
 
       - name: Notarize and staple
         env:
@@ -152,6 +186,29 @@ jobs:
           xcrun stapler staple "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" Tartelet.zip
           spctl -a -vv "$app" || true
+
+      - name: Verify the app starts under AMFI
+        run: |
+          set -uo pipefail
+          app="DerivedData/Build/Products/Release/Tartelet.app"
+          "$app/Contents/MacOS/Tartelet" >/tmp/tartelet-smoke.log 2>&1 &
+          pid=$!
+          sleep 10
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            echo "Tartelet stayed alive under AMFI"
+            exit 0
+          fi
+          wait "$pid"
+          rc=$?
+          cat /tmp/tartelet-smoke.log || true
+          if [ "$rc" -eq 137 ] || [ "$rc" -eq 163 ]; then
+            echo "error: AMFI killed Tartelet (rc=$rc); do not publish this build" >&2
+            log show --last 2m --predicate 'process == "amfid" OR senderImagePath CONTAINS "AppleMobileFileIntegrity"' --style compact || true
+            exit 1
+          fi
+          echo "Tartelet exited with rc=$rc (not an AMFI kill)"
 
       - name: Upload release asset
         uses: softprops/action-gh-release@v2
