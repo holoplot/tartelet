@@ -1,3 +1,4 @@
+import Foundation
 import LoggingDomain
 import Observation
 
@@ -72,9 +73,13 @@ private extension VirtualMachineFleet {
     private func runVirtualMachine(_ virtualMachine: VirtualMachine) async throws {
         try await withTaskCancellationHandler {
             logger.info("Start virtual machine named \(virtualMachine.name)")
+            let startDate = Date()
             do {
                 try await virtualMachine.start()
-                logger.info("Did stop virtual machine named \(virtualMachine.name)")
+                let duration = Int(Date().timeIntervalSince(startDate))
+                logger.info(
+                    "Did stop virtual machine named \(virtualMachine.name) after \(duration) seconds"
+                )
                 do {
                     try await virtualMachine.delete()
                     logger.info("Did delete virtual machine named \(virtualMachine.name)")
@@ -83,9 +88,10 @@ private extension VirtualMachineFleet {
                     throw error
                 }
             } catch {
+                let duration = Int(Date().timeIntervalSince(startDate))
                 logger.info(
-                    "Virtual machine named \(virtualMachine.name) stopped with message: "
-                    + error.localizedDescription
+                    "Virtual machine named \(virtualMachine.name) stopped after \(duration) seconds"
+                    + " with message: " + error.localizedDescription
                 )
                 throw error
             }

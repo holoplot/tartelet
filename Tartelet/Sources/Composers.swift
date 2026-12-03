@@ -50,6 +50,9 @@ enum Composers {
                         configuration: SettingsGitHubActionsRunnerConfiguration(
                             settingsStore: settingsStore
                         )
+                    ),
+                    RunnerDiagnosticsSSHConnectionHandler(
+                        logger: logger(subsystem: "RunnerDiagnostics")
                     )
                 ])
             )
