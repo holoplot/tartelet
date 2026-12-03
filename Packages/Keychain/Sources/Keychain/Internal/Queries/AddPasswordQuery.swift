@@ -15,7 +15,8 @@ struct AddPasswordQuery: KeychainQuery {
         if let accessGroup {
             query[kSecAttrAccessGroup as String] = accessGroup
         }
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        query[kSecAttrLabel as String] = service
+        query[kSecUseDataProtectionKeychain as String] = false
         return query as CFDictionary
     }
 }
